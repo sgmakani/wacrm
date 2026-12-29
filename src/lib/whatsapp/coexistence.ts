@@ -73,9 +73,9 @@ export function normalizeChange(field: string, value: unknown) {
     const uid = scoped(thread?.user_id ?? (from === own ? m.to_user_id : m.from_user_id))
     const outgoing = !!own && from === own
     const ts = time(m.timestamp), id = clean(m.id, 512)
-    const incoming = (from && from === number) || (uid && uid === scoped(m.from_user_id))
+    const incoming = from ? from === number : uid && uid === scoped(m.from_user_id)
     if (!own || group || (!number && !uid) || number === own || !id || !ts ||
-        (!outgoing && (!incoming || (field !== 'history') || (!thread && to !== own))) ||
+        (!outgoing && (!incoming || (field !== 'history') || ((!thread || to) && to !== own))) ||
         (outgoing && to && number !== to)) { skipped++; return }
     const type = clean(m.type, 48)
     const body = object(m[type])

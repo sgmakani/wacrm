@@ -110,9 +110,9 @@ export function CoexistencePanel() {
     </div>}
     {state?.stage==='linked' && <div className="space-y-3 text-sm">
       <p>Contacts: {state.contacts} · History: {state.history}
-        {state.progress>=0 && !state.declined?' ('+state.progress+'%)':''}</p>
+        {state.progress>=0 && state.history!=='declined'?' ('+state.progress+'%)':''}</p>
       <p>Pending deliveries: {state.pending} · Skipped records: {state.skipped}</p>
-      <p>{state.expired?'The 24-hour sync request window has closed.':'Request each permitted sync once within 24 hours of signup. A check status requires manual review.'}</p>
+      <p>{state.expired?'The 24-hour sync request window has closed.':'Request each permitted sync once within 24 hours of signup. If a request says “check”, review its status with the provider before continuing.'}</p>
       <div className="flex flex-wrap gap-2">
         {!state.subscribed && action('Subscribe this account','subscribe')}
         {state.subscribed && !state.expired && state.contacts==='available' && action('Import contacts','smb_app_state_sync')}

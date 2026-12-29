@@ -1287,6 +1287,35 @@ describe('inbound webhook: automation waiting for a reply', () => {
   })
 })
 
+describe('Business App import isolation', () => {
+  it.each(['history', 'smb_message_echoes', 'smb_app_state_sync'])(
+    'does not run the inbound pipeline for %s, even with message-shaped data',
+    async field => {
+      const value = { metadata: { phone_number_id: '123' }, contacts: LEGACY_CONTACTS, messages: [TEXT_MESSAGE] }
+      // No matching account. These keys must never reach regular message processing.
+      const body = { entry: [{ id: 'invalid', changes: [{ field, value }] }] }
+      await POST(signedPost(JSON.stringify(body)))
+      for (const cb of h.state.afterCallbacks) await cb()
+      expect(h.state.upsertCalls).toHaveLength(0)
+      expect(h.runAutomationsForTrigger).not.toHaveBeenCalled()
+      expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
+      expect(h.dispatchInboundToFlows).not.toHaveBeenCalled()
+      expect(h.dispatchWebhookEvent).not.toHaveBeenCalled()
+    }
+  )
+
+  it('requests redelivery if the durable capture step fails', async () => {
+    const queue = await import('@/lib/whatsapp/coexistence-queue')
+    const capture = vi.spyOn(queue, 'captureChanges').mockRejectedValueOnce(new Error('offline'))
+    try {
+      const body = { entry: [{ id: '111', changes: [{ field: 'history', value: {} }] }] }
+      const res = await POST(signedPost(JSON.stringify(body))) as unknown as { init: { status: number } }
+      expect(res.init.status).toBe(503)
+      expect(h.state.afterCallbacks).toHaveLength(0)
+    } finally { capture.mockRestore() }
+  })
+})
+
 describe('inbound webhook: oversized body cap', () => {
   it('answers 413 for a body over the cap and schedules no processing', async () => {
     const before = h.state.afterCallbacks.length

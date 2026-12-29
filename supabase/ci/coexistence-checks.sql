@@ -14,10 +14,17 @@ begin
     then raise exception 'unsafe grants'; end if;
   insert into auth.users(id,email) values(owner_id,owner_id::text||'@fixture.invalid');
   select account_id into strict acct from public.profiles where user_id=owner_id;
-  insert into public.whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status)
-    values(acct,owner_id,'100000000000009','200000000000009','fixture','connected') returning id into cfg;
-  insert into public.wa_coex_sessions(config_id,account_id,phone_id,waba)
-    values(cfg,acct,'100000000000009','200000000000009');
+  if has_function_privilege('authenticated','public.wa_coex_begin(uuid,uuid,text,text,text,text)','execute')
+    then raise exception 'setup exposed'; end if;
+  begin
+    perform public.wa_coex_begin(acct,gen_random_uuid(),'100000000000009','200000000000009','fixture','fixture');
+    raise exception 'wrong owner';
+  exception when raise_exception then if sqlerrm<>'Invalid binding' then raise; end if; end;
+  cfg:=public.wa_coex_begin(acct,owner_id,'100000000000009','200000000000009','fixture','fixture');
+  begin
+    perform public.wa_coex_begin(acct,owner_id,'100000000000010','200000000000010','fixture','fixture');
+    raise exception 'overwrote existing config';
+  exception when unique_violation then null; end;
   insert into public.wa_coex_jobs(config_id,digest,payload,field)
     select cfg,k,'fixture',f from (values ('a','smb_app_state_sync'),('e','smb_message_echoes'),
       ('h','history'),('m','history'),('d','history'),('x','history')) t(k,f);
