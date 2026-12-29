@@ -9,7 +9,7 @@ Do not use an active customer number for a rehearsal.
 1. Run `node --experimental-strip-types --test scripts/coexistence-checks.mjs` on Node 22.12+.
    This uses synthetic data, a mocked Graph API, the real signature and encryption helpers and a simulated interrupted import.
 2. Run `npm ci`, `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` with the dummy environment in the CI workflow.
-3. On an isolated database with migrations through 076, run
+3. On an isolated database with migrations through 077, run
    `psql -v ON_ERROR_STOP=1 -f supabase/ci/coexistence-checks.sql`.
    The transaction uses a fictional owner, verifies account isolation and replay behaviour, then rolls back.
 4. Exercise 1,205 synthetic messages across 20 threads under the service role with

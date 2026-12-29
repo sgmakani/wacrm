@@ -2,7 +2,7 @@
 begin;
 do $$
 declare
-  owner_id uuid:=gen_random_uuid(); acct uuid; cfg uuid; conv uuid;
+  owner_id uuid:=gen_random_uuid(); other_id uuid:=gen_random_uuid(); acct uuid; cfg uuid; conv uuid;
   echo jsonb:='{"number":"12025550123","uid":"","ts":1738796547,"id":"wamid.fixture","sender":"agent","kind":"text","content":"Phone reply","status":"sent"}';
   history jsonb:='{"number":"12025550123","uid":"","ts":1738796000,"id":"wamid.past","sender":"customer","kind":"text","content":"Past","status":"read"}';
   contact jsonb:='{"number":"12025550123","uid":"","ts":1738796540,"action":"add","name":"Example"}';
@@ -21,6 +21,16 @@ begin
     raise exception 'wrong owner';
   exception when raise_exception then if sqlerrm<>'Invalid binding' then raise; end if; end;
   cfg:=public.wa_coex_begin(acct,owner_id,'100000000000009','200000000000009','fixture','fixture');
+  if not exists(select 1 from pg_constraint where conrelid='public.wa_coex_sessions'::regclass
+    and conname='wa_coex_same_account' and confrelid='public.whatsapp_config'::regclass
+    and contype='f' and convalidated and array_length(conkey,1)=2)
+    then raise exception 'missing account binding'; end if;
+  insert into auth.users(id,email) values(other_id,other_id::text||'@fixture.invalid');
+  begin
+    update public.wa_coex_sessions set account_id=(select account_id from public.profiles where user_id=other_id)
+      where config_id=cfg;
+    raise exception 'cross-account session accepted';
+  exception when foreign_key_violation then null; end;
   begin
     perform public.wa_coex_begin(acct,owner_id,'100000000000010','200000000000010','fixture','fixture');
     raise exception 'overwrote existing config';
