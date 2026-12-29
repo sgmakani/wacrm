@@ -231,6 +231,9 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const { accountId, userId } = await requireRole('admin')
+    if (process.env.COEX_ACCOUNT_ID === accountId) {
+      return NextResponse.json({ error: 'Use Business App setup for this account' }, { status: 409 })
+    }
 
     const limit = checkRateLimit(`whatsapp-admin:${userId}`, RATE_LIMITS.whatsappAdmin)
     if (!limit.success) return rateLimitResponse(limit)
@@ -562,6 +565,9 @@ export async function POST(request: Request) {
 export async function DELETE() {
   try {
     const { supabase, accountId } = await requireRole('admin')
+    if (process.env.COEX_ACCOUNT_ID === accountId) {
+      return NextResponse.json({ error: 'Business App account protected' }, { status: 409 })
+    }
 
     const { error: deleteError } = await supabase
       .from('whatsapp_config')

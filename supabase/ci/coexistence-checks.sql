@@ -1,0 +1,51 @@
+-- Run on an isolated test database only. No external calls, all records roll back.
+begin;
+do $$
+declare
+  owner_id uuid:=gen_random_uuid(); acct uuid; cfg uuid; conv uuid;
+  echo jsonb:='{"number":"12025550123","uid":"","ts":1738796547,"id":"wamid.fixture","sender":"agent","kind":"text","content":"Phone reply","status":"sent"}';
+  history jsonb:='{"number":"12025550123","uid":"","ts":1738796000,"id":"wamid.past","sender":"customer","kind":"text","content":"Past","status":"read"}';
+  contact jsonb:='{"number":"12025550123","uid":"","ts":1738796540,"action":"add","name":"Example"}';
+begin
+  if has_table_privilege('anon','public.wa_coex_jobs','SELECT')
+     or has_table_privilege('authenticated','public.wa_coex_sessions','UPDATE')
+     or has_function_privilege('authenticated','public.wa_coex_apply(uuid,text,int,jsonb,boolean,int,boolean,int)','execute')
+     or not has_function_privilege('service_role','public.wa_coex_apply(uuid,text,int,jsonb,boolean,int,boolean,int)','execute')
+    then raise exception 'unsafe grants'; end if;
+  insert into auth.users(id,email) values(owner_id,owner_id::text||'@fixture.invalid');
+  select account_id into strict acct from public.profiles where user_id=owner_id;
+  insert into public.whatsapp_config(account_id,user_id,phone_number_id,waba_id,access_token,status)
+    values(acct,owner_id,'100000000000009','200000000000009','fixture','connected') returning id into cfg;
+  insert into public.wa_coex_sessions(config_id,account_id,phone_id,waba)
+    values(cfg,acct,'100000000000009','200000000000009');
+  insert into public.wa_coex_jobs(config_id,digest,payload,field)
+    select cfg,k,'fixture',f from (values ('a','smb_app_state_sync'),('e','smb_message_echoes'),
+      ('h','history'),('m','history'),('d','history'),('x','history')) t(k,f);
+  perform public.wa_coex_apply(cfg,'a',0,jsonb_build_array(contact,contact||'{"action":"remove","ts":1738796542}',
+    contact||'{"name":"Stale","ts":1738796541}'),true,-1,false,0);
+  if (select count(*) from public.contacts where account_id=acct and name='Example')<>1 then raise exception 'contact order'; end if;
+  perform public.wa_coex_apply(cfg,'e',0,jsonb_build_array(echo),true,-1,false,0);
+  select id into strict conv from public.conversations where account_id=acct;
+  update public.conversations set status='closed',unread_count=3 where id=conv;
+  perform public.wa_coex_apply(cfg,'h',0,jsonb_build_array(history,echo),false,100,false,0);
+  if public.wa_coex_apply(cfg,'h',0,'[]',true,100,false,0) then raise exception 'stale cursor'; end if;
+  perform public.wa_coex_apply(cfg,'h',2,jsonb_build_array(history||'{"id":"wamid.photo","content":"[media_placeholder]"}'),true,100,false,0);
+  perform public.wa_coex_apply(cfg,'m',0,jsonb_build_array(history||'{"id":"wamid.photo","media":"1234","kind":"image","content":"photo"}'),true,32,false,0);
+  if public.wa_coex_apply(cfg,'m',1,'[]',true,100,false,0) then raise exception 'retry'; end if;
+  if not exists(select 1 from public.messages where conversation_id=conv and media_url='/api/whatsapp/media/1234')
+    then raise exception 'media reconciliation'; end if;
+  if not exists(select 1 from public.conversations where id=conv and last_inbound_at is null and
+      last_message_text='Phone reply' and status='closed' and unread_count=3) then raise exception 'conversation state'; end if;
+  perform public.wa_coex_apply(cfg,'d',0,'[]',true,-1,true,0);
+  perform public.wa_coex_apply(cfg,'x',0,jsonb_build_array(history||'{"id":"not-permitted"}'),true,0,false,0);
+  if (select count(*) from public.messages where conversation_id=conv)<>3 then raise exception 'duplicates or declined history'; end if;
+  if not exists(select 1 from public.wa_coex_sessions where config_id=cfg and progress=100 and declined)
+    or exists(select 1 from public.wa_coex_jobs where config_id=cfg and payload is not null) then raise exception 'queue state'; end if;
+  update public.wa_coex_sessions set waba='300000000000009' where config_id=cfg;
+  begin
+    perform public.wa_coex_apply(cfg,'h',0,'[]',true,0,false,0);
+    raise exception 'mismatched binding accepted';
+  exception when no_data_found then null; end;
+end $$;
+select 'coexistence checks passed' as result;
+rollback;
