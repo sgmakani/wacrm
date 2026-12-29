@@ -25,6 +25,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Switch } from '@/components/ui/switch';
 import { SettingsPanelHead } from './settings-panel-head';
 import { CoexistencePanel } from './coexistence-panel';
+import { CosendPanel } from './cosend-panel';
 import {
   Accordion,
   AccordionItem,
@@ -553,6 +554,7 @@ export function WhatsAppConfig() {
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
       {/* Main config form */}
       <div className="space-y-6">
+        {canEditSettings && <CosendPanel />}
         {canEditSettings && <CoexistencePanel />}
         {/* Corrupted-token reset banner */}
         {showResetBanner && (
