@@ -18,7 +18,9 @@ requires an active phone, authorization for a real WABA, billing or a payment
 method. Do not use the Meta setup wizard, import or subscribe operations for
 Cosend. Cosend handles the subscription and one-time import.
 
-1. Apply migration 078 to the isolated test database. Its service-only table
+1. Apply migration 078 to the isolated test database. The CRM account needs
+   its existing WhatsApp settings row as a parent for diagnostics. Its tokens
+   and phone ID are never used by this integration. The service-only table
    contains counts and keyed fingerprints. Provider deliveries are deduplicated
    per account and connection by normalized batch. Text is discarded.
 2. Set server-only COSEND_TEST_ACCOUNT_ID to the CRM account UUID,

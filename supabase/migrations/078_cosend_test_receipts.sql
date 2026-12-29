@@ -1,6 +1,8 @@
 -- Test diagnostics only. Store no message text, phone numbers, contacts or secrets.
 create table public.wa_cosend_test_receipts (
-  account_id uuid not null references public.accounts(id) on delete cascade,
+  -- The invitation guard checks whatsapp_config before an account can be
+  -- removed. A receipt must have that same account's guarded parent.
+  account_id uuid not null references public.whatsapp_config(account_id) on delete cascade,
   binding text not null check (length(binding) = 64),
   digest text not null check (length(digest) = 64),
   received_at timestamptz not null default now(),
