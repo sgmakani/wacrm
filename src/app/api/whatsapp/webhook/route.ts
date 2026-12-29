@@ -37,6 +37,8 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { applyMessageStatus } from '@/lib/whatsapp/message-status-sync'
+import { fields as coexistenceFields } from '@/lib/whatsapp/coexistence'
+import { captureChanges, drainChanges } from '@/lib/whatsapp/coexistence-queue'
 
 // The `after()` callback in POST runs within this route's max duration.
 // Inbound processing can fan out to per-media Meta verification calls, so
@@ -178,6 +180,11 @@ export async function GET(request: Request) {
       )
     }
 
+    // Meta checks the callback before the first Business App signup.
+    if (process.env.COEX_ENABLED === 'true' && process.env.COEX_VERIFY_TOKEN &&
+        verifyTokenMatches(process.env.COEX_VERIFY_TOKEN, verifyToken)) {
+      return new Response(challenge, { status: 200 })
+    }
     // Fetch all whatsapp configs to check verify tokens
     const { data: configs, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
@@ -272,6 +279,16 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
   }
 
+  let pending = new Set<string>()
+  if (body?.entry?.some(e => e.changes?.some(c => coexistenceFields.includes(c.field)))) {
+    try {
+      pending = await captureChanges(supabaseAdmin(), body.entry, cfg =>
+        isSignedByAccountApp(supabaseAdmin(), cfg, signer))
+    } catch {
+      return NextResponse.json({ error: 'Capture unavailable' }, { status: 503 })
+    }
+  }
+
   // Process AFTER the response so we ack Meta within their ~20s timeout
   // (a slow ack triggers Meta retries + duplicate inserts), while still
   // guaranteeing the work runs to completion.
@@ -291,6 +308,11 @@ export async function POST(request: Request) {
       await processWebhook(body, signer)
     } catch (error) {
       console.error('Error processing webhook:', error)
+    }
+    const deadline = Date.now() + 30000
+    for (const id of pending) {
+      try { await drainChanges(supabaseAdmin(), id, deadline) }
+      catch { console.error('[whatsapp] Business App import pending') }
     }
   })
 
@@ -335,6 +357,7 @@ async function processWebhook(
 
   for (const entry of body.entry) {
     for (const change of entry.changes) {
+      if (coexistenceFields.includes(change.field)) continue
       // Template-lifecycle events (status / quality / components
       // updates from Meta) come in on a different change.field and
       // have a different value shape — route them through the

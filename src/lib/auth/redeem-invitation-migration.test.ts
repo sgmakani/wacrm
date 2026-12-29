@@ -51,9 +51,19 @@ describe("redeem_invitation migration", () => {
   });
 
   it("checks every account-scoped table for data before deleting the old account", () => {
+    // Sessions cannot exist without a guarded WhatsApp config in the same
+    // account. Require both the non-null composite key and parent check.
+    const directlyGuarded = (table: string) =>
+      new RegExp(`from\\s+${table}\\s+where\\s+account_id\\s*=\\s*v_old_account_id`, "i").test(body);
+    const sessions = migrations.find(m => m.name === "075_business_app_coexistence.sql")?.sql ?? "";
+    const binding = migrations.find(m => m.name === "077_business_app_account_binding.sql")?.sql ?? "";
+    const boundToGuardedConfig = directlyGuarded("whatsapp_config")
+      && /create table public\.wa_coex_sessions\s*\(\s*config_id uuid primary key[^;]*account_id uuid not null/i.test(sessions)
+      && /alter table public\.wa_coex_sessions\s+add constraint wa_coex_same_account foreign key \(config_id, account_id\)\s+references public\.whatsapp_config\(id, account_id\)/i.test(binding);
     const missing = [...accountScopedTables()]
       .filter((table) => !tablesWithoutDomainData.has(table))
-      .filter((table) => !new RegExp(`from\\s+${table}\\s+where\\s+account_id\\s*=\\s*v_old_account_id`, "i").test(body));
+      .filter((table) => !(table === "wa_coex_sessions" && boundToGuardedConfig))
+      .filter((table) => !directlyGuarded(table));
     expect(missing).toEqual([]);
   });
 
