@@ -19,11 +19,14 @@ export async function captureChanges(db: SupabaseClient, entries: Entry[],
       .eq('phone_number_id',phone).eq('waba_id',entry.id).maybeSingle()
     if (error) throw Error('Account lookup failed')
     if (!cfg || !matchesBinding(cfg,entry.id,phone) || !await checkApp(cfg)) continue
-    const session=await db.from('wa_coex_sessions').select('config_id')
+    const session=await db.from('wa_coex_sessions').select('config_id,contacts_claimed,history_claimed,declined')
       .eq('config_id',cfg.id).eq('account_id',cfg.account_id)
       .eq('phone_id',phone).eq('waba',entry.id).maybeSingle()
     if (session.error) throw Error('Session lookup failed')
     if (!session.data) continue
+    // A signed payload alone is not consent to initiate an address-book or history import.
+    if (change.field==='history' && (!session.data.history_claimed || session.data.declined)) continue
+    if (change.field==='smb_app_state_sync' && !session.data.contacts_claimed) continue
     const raw=JSON.stringify(change.value)
     const digest=createHash('sha256').update(change.field+'\n'+raw).digest('hex')
     const result=await db.from('wa_coex_jobs').upsert({

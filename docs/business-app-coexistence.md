@@ -12,7 +12,9 @@ Do not use an active customer number for a rehearsal.
 3. On an isolated database with migrations through 076, run
    `psql -v ON_ERROR_STOP=1 -f supabase/ci/coexistence-checks.sql`.
    The transaction uses a fictional owner, verifies account isolation and replay behaviour, then rolls back.
-4. Confirm there are no sessions, pending deliveries or imported contacts from the test.
+4. Exercise 1,205 synthetic messages across 20 threads under the service role with
+   `psql -v ON_ERROR_STOP=1 -f supabase/ci/coexistence-volume.sql`.
+5. Confirm there are no sessions, pending deliveries or imported contacts from the test.
    A locked setup must make no calls to Meta, and ordinary Cloud API configurations must keep working.
 
 ## Before any authorized live pilot

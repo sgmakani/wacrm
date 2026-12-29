@@ -122,10 +122,10 @@ test('signed account binding, durable encrypted capture, retries, large import a
   assert.ok(matchesBinding(cfg,waba,phone))
   assert.ok(!matchesBinding(cfg,'123',phone))
   const jobs=new Map(), batches=[]
-  let fail=true
+  let fail=true,allowed=false
   const db={from(table){return {
     select(){return this},eq(){return this},is(){return this},order(){return this},limit(){return this},
-    maybeSingle(){return {data:table==='whatsapp_config'?cfg:table==='wa_coex_sessions'?{config_id:'demo'}:[...jobs.values()][0]}},
+    maybeSingle(){return {data:table==='whatsapp_config'?cfg:table==='wa_coex_sessions'?{config_id:'demo',history_claimed:allowed}:[...jobs.values()][0]}},
     upsert(row){if(!jobs.has(row.digest)) jobs.set(row.digest,{...row,cursor_pos:0});return {}}
   }},rpc(name,p){
     assert.equal(name,'wa_coex_apply')
@@ -142,6 +142,9 @@ test('signed account binding, durable encrypted capture, retries, large import a
   const entries=[{id:waba,changes:[change,change,{field:'messages',value:base}]}]
   await captureChanges(db,entries,async()=>false)
   assert.equal(jobs.size,0)
+  await captureChanges(db,entries,async()=>true)
+  assert.equal(jobs.size,0)
+  allowed=true
   await captureChanges(db,entries,async()=>true)
   assert.equal(jobs.size,1)
   const raw=[...jobs.values()][0].payload
